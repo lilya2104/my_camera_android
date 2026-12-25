@@ -11,7 +11,7 @@ android {
 
     defaultConfig {
         applicationId = "com.example.mycamera"
-        minSdk = 24
+        minSdk = 29
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
@@ -45,7 +45,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)
-    androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
@@ -59,9 +58,15 @@ dependencies {
 
     val cameraxVersion = "1.7.0"
     val lifecycleVersion = "2.11.1"
+    val media3Version = "1.8.0"
     implementation("androidx.camera:camera-core:${cameraxVersion}")
     implementation("androidx.camera:camera-camera2:${cameraxVersion}")
+    implementation("androidx.camera:camera-video:${cameraxVersion}")
+    implementation("androidx.camera:camera-view:${cameraxVersion}")
     implementation("androidx.camera:camera-lifecycle:${cameraxVersion}")
     implementation("androidx.camera:camera-compose:${cameraxVersion}")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:${lifecycleVersion}")
+    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    implementation("androidx.media3:media3-exoplayer:${media3Version}")
+    implementation("androidx.media3:media3-ui:${media3Version}")
 }

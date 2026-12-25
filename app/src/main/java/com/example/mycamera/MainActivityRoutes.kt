@@ -12,4 +12,7 @@ sealed class MainActivityRoutes {
 
     @Serializable
     object Gallery
+
+    @Serializable
+    data class GalleryElement(val uri: String)
 }
