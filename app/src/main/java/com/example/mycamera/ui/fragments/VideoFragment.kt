@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.mycamera.R
@@ -39,7 +43,8 @@ import com.example.mycamera.ui.components.CameraMode
 import com.example.mycamera.ui.components.ModeSwitcher
 import com.example.mycamera.ui.theme.MyCameraTheme
 
-private enum class VideoUiState {
+enum class VideoUiState {
+    PREPARING,
     READY,
     RECORDING,
     SAVING,
@@ -50,160 +55,244 @@ private enum class VideoUiState {
 @Composable
 fun VideoFragment(
     onPhotoClick: () -> Unit,
-    onGalleryClick: () -> Unit
+    onGalleryClick: () -> Unit,
+    hasAudioPermission: Boolean = false,
+    initialState: VideoUiState = VideoUiState.READY
 ) {
     var mode by remember { mutableStateOf(CameraMode.VIDEO) }
-    var uiState by remember { mutableStateOf(VideoUiState.READY) }
+    var uiState by remember { mutableStateOf(initialState) }
     var seconds by remember { mutableStateOf(0) }
 
-    Scaffold(
-        Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            ModeSwitcher(
-                selected = mode,
-                onSelect = { newMode ->
-                    mode = newMode
-                    if (newMode == CameraMode.PHOTO) onPhotoClick()
-                },
-                modifier = Modifier.padding(top = 60.dp)
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(28.dp))
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Color.White),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "тут будет камера",
-                    color = MaterialTheme.colorScheme.background,
-                    style = MaterialTheme.typography.bodyLarge
+    Box(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        Scaffold(
+            Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            topBar = {
+                ModeSwitcher(
+                    selected = mode,
+                    onSelect = { newMode ->
+                        mode = newMode
+                        if (newMode == CameraMode.PHOTO) onPhotoClick()
+                    },
+                    modifier = Modifier.padding(top = 60.dp)
                 )
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(Modifier.height(28.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(3f / 4f)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "тут будет камера",
+                        color = MaterialTheme.colorScheme.background,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                            .padding(vertical = 6.dp, horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (uiState == VideoUiState.RECORDING) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.tertiary)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = formatTime(seconds),
+                            color = MaterialTheme.colorScheme.surface,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                    if (!hasAudioPermission) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp)
+                                //
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.nomicrophone),
+                                contentDescription = "without sound",
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(48.dp))
 
                 Row(
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(12.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                        .padding(vertical = 6.dp, horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxWidth()
+                        .padding(horizontal = 32.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    if (uiState == VideoUiState.RECORDING) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.tertiary)
-                        )
-                        Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable(onClick = onGalleryClick),
+                        contentAlignment = Alignment.Center
+                    ) { }
+
+                    Box(
+                        modifier = Modifier
+                            .size(88.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondary)
+                            .clickable(enabled = uiState != VideoUiState.SAVING) {
+                                when (uiState) {
+                                    VideoUiState.READY -> {
+                                        uiState = VideoUiState.RECORDING
+                                        seconds = 0
+                                    }
+
+                                    VideoUiState.RECORDING -> {
+                                        uiState = VideoUiState.SAVING
+                                    }
+
+                                    VideoUiState.SAVING -> Unit
+                                    VideoUiState.ERROR -> uiState = VideoUiState.READY
+                                    VideoUiState.PREPARING -> Unit
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (uiState == VideoUiState.RECORDING) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.tertiary)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(64.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.tertiary)
+                            )
+                        }
                     }
+
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable(enabled = uiState == VideoUiState.READY) { },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.camera_side),
+                            contentDescription = "switch camera",
+                            tint = MaterialTheme.colorScheme.background
+                        )
+                    }
+                }
+            }
+        }
+        if (uiState == VideoUiState.PREPARING) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(if (uiState == VideoUiState.PREPARING) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.background.copy(alpha = 0.8f))
+                    .clickable(enabled = true, onClick = {}),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
-                        text = formatTime(seconds),
-                        color = MaterialTheme.colorScheme.surface,
+                        text = "подождите",
+                        color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyLarge
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "идет подготовка камеры...",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = when (uiState) {
-                        VideoUiState.READY -> "готово к записи"
-                        VideoUiState.RECORDING -> "идет запись"
-                        VideoUiState.SAVING -> "сохранение"
-                        VideoUiState.ERROR -> "ошибка"
-                    },
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            Row(
+        } else if (uiState == VideoUiState.ERROR || uiState == VideoUiState.SAVING) {
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 32.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .background( MaterialTheme.colorScheme.background.copy(alpha = 0.8f))
+                    .clickable(enabled = true, onClick = {})
+                    .padding(horizontal = 48.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
+                Column(
                     modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(onClick = onGalleryClick),
-                    contentAlignment = Alignment.Center
-                ) { }
-
-                Box(
-                    modifier = Modifier
-                        .size(88.dp)
-                        .clip(CircleShape)
-                        .background(if (uiState == VideoUiState.RECORDING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
-                        .clickable(enabled = uiState != VideoUiState.SAVING) {
-                            when (uiState) {
-                                VideoUiState.READY -> {
-                                    uiState = VideoUiState.RECORDING
-                                    seconds = 0
-                                }
-                                VideoUiState.RECORDING -> {
-                                    uiState = VideoUiState.SAVING
-                                }
-                                VideoUiState.SAVING -> Unit
-                                VideoUiState.ERROR -> uiState = VideoUiState.READY
-                            }
-                        },
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (uiState == VideoUiState.RECORDING) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.tertiary)
+                    if (uiState == VideoUiState.SAVING) {
+                        Text(
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            text = "сохранение...",
+                            color = MaterialTheme.colorScheme.background,
+                            style = MaterialTheme.typography.bodyLarge
                         )
                     } else {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.tertiary)
+                        Text(
+                            text = "ошибка записи",
+                            color = MaterialTheme.colorScheme.background,
+                            style = MaterialTheme.typography.bodyLarge
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "произошла ошибка при записи видео, попробуйте повторить",
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(Modifier.height(16.dp))
+                        Button(
+                            onClick = { uiState = VideoUiState.READY },
+                            colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.secondary)) {
+                            Text(
+                                text = "повторить",
+                                color = MaterialTheme.colorScheme.surface,
+                                style = MaterialTheme.typography.bodyLarge)
+                        }
                     }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(enabled = uiState == VideoUiState.READY) { },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.camera_side),
-                        contentDescription = "switch camera",
-                        tint = MaterialTheme.colorScheme.background
-                    )
                 }
             }
         }
@@ -227,7 +316,9 @@ private fun VideoScreenPreview() {
     MyCameraTheme {
         VideoFragment(
             onPhotoClick = {},
-            onGalleryClick = {}
+            onGalleryClick = {},
+            hasAudioPermission = false,
+            initialState = VideoUiState.SAVING
         )
     }
 }

@@ -39,7 +39,7 @@ fun ModeSwitcher(
             active = selected == CameraMode.PHOTO,
             onClick = { onSelect(CameraMode.PHOTO) }
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(64.dp))
         ModeTab(
             text = "видео",
             active = selected == CameraMode.VIDEO,
