@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,17 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.example.mycamera.data.MediaItem
-import com.example.mycamera.data.MediaRepository
+import com.example.mycamera.data.MediaRepositoryImpl
 import com.example.mycamera.R
+import com.example.mycamera.data.MediaRepository
 import com.example.mycamera.data.MediaType
 import com.example.mycamera.ui.components.formateDate
 import com.example.mycamera.ui.theme.MyCameraTheme
@@ -65,17 +65,20 @@ enum class GalleryUiState {
 @Composable
 fun GalleryFragment(
     onElementClick: (String) -> Unit,
-    onBackClick: () -> Unit,
-    repository: MediaRepository = remember { MediaRepository() },
-    initialStatus: GalleryUiState = GalleryUiState.LOADING
+    onBackClick: () -> Unit
 ) {
-    var uiState by remember { mutableStateOf(initialStatus) }
+    val context = LocalContext.current
+    val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
+    var reloadKey by remember { mutableStateOf(0) }
+    var uiState by remember { mutableStateOf(GalleryUiState.LOADING) }
     var items by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(repository, reloadKey) {
         try {
-            items = repository.loadMedia()
-            uiState = if (items.isEmpty()) GalleryUiState.EMPTY else GalleryUiState.CONTENT
+            repository.observeMedia().collect { list ->
+                items = list
+                uiState = if (list.isEmpty()) GalleryUiState.EMPTY else GalleryUiState.CONTENT
+            }
         } catch (e: Exception) {
             uiState = GalleryUiState.ERROR
         }
@@ -92,7 +95,7 @@ fun GalleryFragment(
                     IconButton(onClick = onBackClick) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.back),
-                            contentDescription = "back",
+                            contentDescription = "назад",
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
@@ -102,10 +105,10 @@ fun GalleryFragment(
                     Text(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 96.dp),
+                            .padding(start = 84.dp),
                         text = "галерея",
                         style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.surface
                     )
                 },
             )
@@ -247,14 +250,14 @@ private fun GalleryElem(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
+                    .padding(6.dp)
                     .size(28.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.background),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.start),
+                    imageVector = ImageVector.vectorResource(R.drawable.video),
                     contentDescription = "видео",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp)
@@ -272,8 +275,7 @@ private fun GalleryPreview() {
     MyCameraTheme {
         GalleryFragment(
             onElementClick = {},
-            onBackClick = {},
-            initialStatus = GalleryUiState.CONTENT
+            onBackClick = {}
         )
     }
 }

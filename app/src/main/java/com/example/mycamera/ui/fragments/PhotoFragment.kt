@@ -1,6 +1,5 @@
 package com.example.mycamera.ui.fragments
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FabPosition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -36,8 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.mycamera.MainActivityRoutes
-import com.example.mycamera.ui.components.CameraMode
+import com.example.mycamera.data.MediaType
 import com.example.mycamera.ui.components.ModeSwitcher
 import com.example.mycamera.ui.theme.MyCameraTheme
 
@@ -47,7 +44,7 @@ fun PhotoFragment(
     onVideoClick: () -> Unit,
     onGalleryClick: () -> Unit
 ) {
-    var mode by remember { mutableStateOf(CameraMode.PHOTO) }
+    var mode by remember { mutableStateOf(MediaType.PHOTO) }
     Scaffold(
         Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -56,7 +53,7 @@ fun PhotoFragment(
                 selected = mode,
                 onSelect = { newMode ->
                     mode = newMode
-                    if (newMode == CameraMode.VIDEO) onVideoClick()
+                    if (newMode == MediaType.VIDEO) onVideoClick()
                 },
                 modifier = Modifier.padding(top = 60.dp)
             )
@@ -128,7 +125,7 @@ fun PhotoFragment(
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.camera_side),
-                        contentDescription = "switch camera",
+                        contentDescription = "перевернуть камеру",
                         tint = MaterialTheme.colorScheme.background
                     )
                 }

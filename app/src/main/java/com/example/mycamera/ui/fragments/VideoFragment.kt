@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,7 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.mycamera.R
-import com.example.mycamera.ui.components.CameraMode
+import com.example.mycamera.data.MediaType
 import com.example.mycamera.ui.components.ModeSwitcher
 import com.example.mycamera.ui.theme.MyCameraTheme
 
@@ -59,7 +58,7 @@ fun VideoFragment(
     hasAudioPermission: Boolean = false,
     initialState: VideoUiState = VideoUiState.READY
 ) {
-    var mode by remember { mutableStateOf(CameraMode.VIDEO) }
+    var mode by remember { mutableStateOf(MediaType.VIDEO) }
     var uiState by remember { mutableStateOf(initialState) }
     var seconds by remember { mutableStateOf(0) }
 
@@ -74,7 +73,7 @@ fun VideoFragment(
                     selected = mode,
                     onSelect = { newMode ->
                         mode = newMode
-                        if (newMode == CameraMode.PHOTO) onPhotoClick()
+                        if (newMode == MediaType.PHOTO) onPhotoClick()
                     },
                     modifier = Modifier.padding(top = 60.dp)
                 )
@@ -139,7 +138,7 @@ fun VideoFragment(
                         ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(R.drawable.nomicrophone),
-                                contentDescription = "without sound",
+                                contentDescription = "без звука",
                                 tint = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -215,7 +214,7 @@ fun VideoFragment(
                     ) {
                         Icon(
                             imageVector = ImageVector.vectorResource(R.drawable.camera_side),
-                            contentDescription = "switch camera",
+                            contentDescription = "перевернуть камеру",
                             tint = MaterialTheme.colorScheme.background
                         )
                     }
@@ -318,7 +317,7 @@ private fun VideoScreenPreview() {
             onPhotoClick = {},
             onGalleryClick = {},
             hasAudioPermission = false,
-            initialState = VideoUiState.SAVING
+            initialState = VideoUiState.READY
         )
     }
 }

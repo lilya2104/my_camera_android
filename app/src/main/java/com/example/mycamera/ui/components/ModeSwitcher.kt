@@ -18,12 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.mycamera.data.MediaType
 
 
 @Composable
 fun ModeSwitcher(
-    selected: CameraMode,
-    onSelect: (CameraMode) -> Unit,
+    selected: MediaType,
+    onSelect: (MediaType) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -36,14 +37,14 @@ fun ModeSwitcher(
     ) {
         ModeTab(
             text = "фото",
-            active = selected == CameraMode.PHOTO,
-            onClick = { onSelect(CameraMode.PHOTO) }
+            active = selected == MediaType.PHOTO,
+            onClick = { onSelect(MediaType.PHOTO) }
         )
         Spacer(Modifier.width(64.dp))
         ModeTab(
             text = "видео",
-            active = selected == CameraMode.VIDEO,
-            onClick = { onSelect(CameraMode.VIDEO) }
+            active = selected == MediaType.VIDEO,
+            onClick = { onSelect(MediaType.VIDEO) }
         )
     }
 }
@@ -71,5 +72,3 @@ private fun ModeTab(
         )
     }
 }
-
-enum class CameraMode { PHOTO, VIDEO }
