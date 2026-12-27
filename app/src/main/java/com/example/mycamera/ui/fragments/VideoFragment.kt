@@ -1,5 +1,7 @@
 package com.example.mycamera.ui.fragments
 
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,14 +37,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.mycamera.R
+import com.example.mycamera.camera.CameraController
+import com.example.mycamera.data.MediaRepository
+import com.example.mycamera.data.MediaRepositoryImpl
 import com.example.mycamera.data.MediaType
 import com.example.mycamera.ui.components.ModeSwitcher
 import com.example.mycamera.ui.theme.MyCameraTheme
+import kotlinx.coroutines.delay
 
 enum class VideoUiState {
     PREPARING,
@@ -58,9 +70,39 @@ fun VideoFragment(
     hasAudioPermission: Boolean = false,
     initialState: VideoUiState = VideoUiState.READY
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
+    val cameraController = remember { CameraController(context, lifecycleOwner, repository) }
+
     var mode by remember { mutableStateOf(MediaType.VIDEO) }
     var uiState by remember { mutableStateOf(initialState) }
     var seconds by remember { mutableStateOf(0) }
+    var previewView by remember { mutableStateOf<PreviewView?>(null) }
+
+    val cameraReady by cameraController.cameraReady.collectAsStateWithLifecycle()
+
+    LaunchedEffect(cameraReady) {
+        uiState = if (cameraReady) VideoUiState.READY else VideoUiState.PREPARING
+    }
+    LaunchedEffect(uiState) {
+        if (uiState == VideoUiState.RECORDING) {
+            seconds = 0
+            while (true) {
+                delay(1000)
+                seconds++
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (uiState == VideoUiState.RECORDING) {
+                cameraController.stopRecording()
+            }
+            cameraController.release()
+        }
+    }
+
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -85,7 +127,7 @@ fun VideoFragment(
                     .padding(innerPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(42.dp))
 
                 Box(
                     modifier = Modifier
@@ -95,10 +137,14 @@ fun VideoFragment(
                         .background(Color.White),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "тут будет камера",
-                        color = MaterialTheme.colorScheme.background,
-                        style = MaterialTheme.typography.bodyLarge
+                    AndroidView(
+                        factory = { ctx ->
+                            PreviewView(ctx).also { view ->
+                                previewView = view
+                                cameraController.start(view)
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize()
                     )
 
                     Row(
@@ -169,20 +215,30 @@ fun VideoFragment(
                             .size(88.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.secondary)
-                            .clickable(enabled = uiState != VideoUiState.SAVING) {
+                            .clickable(enabled = uiState == VideoUiState.READY || uiState == VideoUiState.RECORDING) {
                                 when (uiState) {
                                     VideoUiState.READY -> {
                                         uiState = VideoUiState.RECORDING
                                         seconds = 0
+                                        cameraController.startRecording(withAudio = hasAudioPermission) { event ->
+                                            when (event) {
+                                                is VideoRecordEvent.Start -> {}
+                                                is VideoRecordEvent.Finalize -> {
+                                                    if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) {
+                                                        uiState = VideoUiState.SAVING
+                                                    } else {
+                                                        uiState = VideoUiState.ERROR
+                                                    }
+                                                }
+                                                else -> Unit
+                                            }
+                                        }
                                     }
 
                                     VideoUiState.RECORDING -> {
-                                        uiState = VideoUiState.SAVING
+                                        cameraController.stopRecording()
                                     }
-
-                                    VideoUiState.SAVING -> Unit
-                                    VideoUiState.ERROR -> uiState = VideoUiState.READY
-                                    VideoUiState.PREPARING -> Unit
+                                    else -> Unit
                                 }
                             },
                         contentAlignment = Alignment.Center

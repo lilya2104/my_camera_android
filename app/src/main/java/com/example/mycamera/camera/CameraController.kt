@@ -1,0 +1,223 @@
+package com.example.mycamera.camera
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.content.Context
+import android.content.pm.PackageManager
+import android.provider.MediaStore
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ZoomState
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import android.net.Uri
+import com.example.mycamera.data.MediaRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+
+class CameraController(
+    private val context: Context,
+    private val lifecycleOwner: LifecycleOwner,
+    private val mediaRepository: MediaRepository
+) {
+    private var camera: Camera? = null
+    private var cameraProvider: ProcessCameraProvider? = null
+    private var preview: Preview? = null
+    private var imageCapture: ImageCapture? = null
+    private var videoCapture: VideoCapture<Recorder>? = null
+    private var recording: Recording? = null
+
+    // фоновый поток для съемки
+    private val executor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    private val _zoomState = MutableStateFlow<ZoomState?>(null)
+    val zoomState: StateFlow<ZoomState?> = _zoomState
+
+    private val _isFrontCamera = MutableStateFlow(false)
+    val isFrontCamera: StateFlow<Boolean> = _isFrontCamera
+
+    private val _cameraReady = MutableStateFlow(false)
+    val cameraReady: StateFlow<Boolean> = _cameraReady
+
+    private val _isRecording = MutableStateFlow(false)
+    val isRecording: StateFlow<Boolean> = _isRecording
+
+    private var cameraSide: Int = CameraSelector.LENS_FACING_BACK
+
+    fun hasAudioPermission(): Boolean =
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+
+    fun start(previewView: PreviewView) {
+        // объект для доступа к камере (поднятие камеры, привязка, отвязка)
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        // слушает и когда камера будет готова выполнит код внутри
+        cameraProviderFuture.addListener({
+            try {
+                cameraProvider = cameraProviderFuture.get() // запись в переменную чтоб использовать во всем контроллере
+                bindUseCases(previewView) // привязать камеру к жизненному циклу приложения
+            } catch (e: Exception) {
+                _cameraReady.value = false
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun bindUseCases(previewView: PreviewView) {
+        val provider = cameraProvider ?: return
+        val selector = CameraSelector.Builder().requireLensFacing(cameraSide).build()
+        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD)).build()
+        preview = Preview.Builder().build().also {
+            it.setSurfaceProvider(previewView.surfaceProvider)
+        }
+        val resolutionSelector = ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .build()
+
+        imageCapture = ImageCapture.Builder().setResolutionSelector(resolutionSelector).build()
+        videoCapture = VideoCapture.withOutput(recorder)
+
+        try {
+            provider.unbindAll()
+            camera = provider.bindToLifecycle(
+                lifecycleOwner, selector, preview, imageCapture, videoCapture
+            )
+            _zoomState.value = camera?.cameraInfo?.zoomState?.value
+            _isFrontCamera.value = cameraSide == CameraSelector.LENS_FACING_FRONT
+            _cameraReady.value = true
+        } catch (e: Exception) {
+            _cameraReady.value = false
+        }
+    }
+
+    fun switchCamera(previewView: PreviewView) {
+        cameraSide = if (cameraSide == CameraSelector.LENS_FACING_BACK) {
+            CameraSelector.LENS_FACING_FRONT
+        } else {
+            CameraSelector.LENS_FACING_BACK
+        }
+        bindUseCases(previewView)
+    }
+
+    fun setZoom(ratio: Float) {
+        val cam = camera ?: return
+        val zoomState = cam.cameraInfo.zoomState.value ?: return
+        val clamped = ratio.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
+        cam.cameraControl.setZoomRatio(clamped)
+        _zoomState.value = zoomState
+    }
+
+    fun focus(previewView: PreviewView, x: Float, y: Float) {
+        val cam = camera ?: return
+        val factory = previewView.meteringPointFactory
+        val point = factory.createPoint(x, y)
+        val action = FocusMeteringAction.Builder(point).build()
+        cam.cameraControl.startFocusAndMetering(action)
+    }
+
+    fun takePhoto(onResult: (Result<Uri>) -> Unit) {
+        val capture = imageCapture ?: return
+        val uri = mediaRepository.createPhotoUri() ?: return
+
+        val stream = mediaRepository.openOutputStream(uri) ?: run {
+            mediaRepository.cancelPending(uri)
+            onResult(Result.failure(IllegalStateException("не удалось открыть поток")))
+            return
+        }
+
+        val outputOptions = ImageCapture.OutputFileOptions.Builder(stream).build()
+
+        capture.takePicture(
+            outputOptions,
+            executor,
+            object : ImageCapture.OnImageSavedCallback {
+            override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+                mediaRepository.finishPending(uri)
+                onResult(Result.success(uri as Uri))
+            }
+            override fun onError(exception: ImageCaptureException) {
+                mediaRepository.cancelPending(uri)
+                onResult(Result.failure(exception))
+            }
+        })
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startRecording(
+        withAudio: Boolean,
+        onEvent: (VideoRecordEvent) -> Unit
+    ) {
+        val capture = videoCapture ?: return
+        val contentValues = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "VID_${System.currentTimeMillis()}.mp4")
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/MyCamera")
+        }
+        val outputOptions = MediaStoreOutputOptions
+            .Builder(context.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+            .setContentValues(contentValues)
+            .build()
+
+        val pendingRecording = capture.output.prepareRecording(context, outputOptions)
+        val activeRecording = if (withAudio && hasAudioPermission()) {
+            pendingRecording.withAudioEnabled()
+        } else {
+            pendingRecording
+        }
+        recording = activeRecording.start(ContextCompat.getMainExecutor(context)) { event ->
+            when (event) {
+                is VideoRecordEvent.Start -> {
+                    _isRecording.value = true
+                    onEvent(event)
+                }
+                is VideoRecordEvent.Finalize -> {
+                    _isRecording.value = false
+                    onEvent(event)
+                }
+                else -> onEvent(event)
+            }
+        }
+    }
+
+    fun stopRecording() {
+        recording?.stop()
+        recording = null
+    }
+
+    // освободление ресурсов
+    fun release() {
+        recording?.stop()
+        recording = null
+        cameraProvider?.unbindAll()
+        executor.shutdown()
+    }
+}
+
+
+
+
+
+
+
+
+
+

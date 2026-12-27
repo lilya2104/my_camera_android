@@ -23,9 +23,8 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
     private val resolver: ContentResolver = context.contentResolver
 
     companion object {
-        const val ALBUM_NAME = "MyCamera"
-        const val PHOTO_PATH = "Pictures/$ALBUM_NAME"
-        const val VIDEO_PATH = "Movies/$ALBUM_NAME"
+        const val PHOTO_PATH = "Pictures/MyCamera"
+        const val VIDEO_PATH = "Movies/MyCamera"
     }
 
     // подписывается на изменения mediastore
@@ -51,7 +50,26 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
     }
 
     override suspend fun findMedia(uri: String): MediaItem? = withContext(Dispatchers.IO) {
-        loadMedia().firstOrNull { it.uri.toString() == uri }
+        val parsed = Uri.parse(uri)
+        resolver.query(parsed, arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.Video.VideoColumns.DURATION
+        ), null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@withContext null
+            val mime = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)) ?: ""
+            val dateAdded = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED))
+            val duration = if (mime.startsWith("video/")) {
+                cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.VideoColumns.DURATION))
+            } else null
+            MediaItem(
+                uri = parsed,
+                type = if (mime.startsWith("video/")) MediaType.VIDEO else MediaType.PHOTO,
+                dateCreated = dateAdded * 1000L,
+                duration = duration
+            )
+        }
     }
 
     private fun queryImages(): List<MediaItem> {
@@ -63,7 +81,7 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
         // в нужной папке
         val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
         // все вложенные пути
-        val selectionArgs = arrayOf("$PHOTO_PATH%")
+        val selectionArgs = arrayOf("$PHOTO_PATH/")
         // сортировка по дате добавления от новых к старым
         val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
 
@@ -94,7 +112,7 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
         // в нужной папке
         val selection = "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
         // все вложенные пути
-        val selectionArgs = arrayOf("$VIDEO_PATH%")
+        val selectionArgs = arrayOf("$VIDEO_PATH/")
         // сортировка по дате добавления от новых к старым
         val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
 

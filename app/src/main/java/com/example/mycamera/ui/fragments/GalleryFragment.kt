@@ -69,6 +69,7 @@ fun GalleryFragment(
 ) {
     val context = LocalContext.current
     val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
+
     var reloadKey by remember { mutableStateOf(0) }
     var uiState by remember { mutableStateOf(GalleryUiState.LOADING) }
     var items by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
@@ -172,7 +173,7 @@ fun GalleryFragment(
                         )
                         Spacer(Modifier.height(16.dp))
                         Button(
-                            onClick = { uiState = GalleryUiState.CONTENT },
+                            onClick = { reloadKey++ },
                             colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.secondary)) {
                             Text(
                                 text = "повторить",

@@ -162,7 +162,6 @@ fun GalleryElementFragment(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(3f / 4f)
-                                .padding(horizontal = 16.dp)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(MaterialTheme.colorScheme.secondary),
                             contentAlignment = Alignment.Center
@@ -214,7 +213,8 @@ fun GalleryElementFragment(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
+                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.padding(end = 16.dp)
                 ) {
                     Text(
                         text = "удалить",
@@ -226,7 +226,9 @@ fun GalleryElementFragment(
             dismissButton = {
                 Button(
                     onClick = { showDeleteDialog = false },
-                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
+                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier.padding(start = 16.dp)
+
                 ) {
                     Text(
                         text = "отмена",
