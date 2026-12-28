@@ -1,5 +1,6 @@
 package com.example.mycamera.ui.fragments
 
+import android.Manifest
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -58,6 +59,7 @@ import com.example.mycamera.data.MediaRepository
 import com.example.mycamera.data.MediaRepositoryImpl
 import com.example.mycamera.data.MediaType
 import com.example.mycamera.ui.components.ModeSwitcher
+import com.example.mycamera.ui.components.rememberPermissionState
 import com.example.mycamera.ui.theme.MyCameraTheme
 import kotlinx.coroutines.delay
 
@@ -70,26 +72,30 @@ enum class VideoUiState {
 fun VideoFragment(
     onPhotoClick: () -> Unit,
     onGalleryClick: () -> Unit,
-    hasAudioPermission: Boolean = false,
     initialState: VideoUiState = VideoUiState.PREPARING
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
     val cameraController = remember { CameraController(context, lifecycleOwner, repository) }
-    val mediaList by remember(repository) {
-        repository.observeMedia()
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val latestElementGallery = mediaList.firstOrNull()
     val cameraReady by cameraController.cameraReady.collectAsStateWithLifecycle()
+
+    val cameraPermission = rememberPermissionState(Manifest.permission.CAMERA)
+    val audioPermission = rememberPermissionState(Manifest.permission.RECORD_AUDIO)
 
     var mode by remember { mutableStateOf(MediaType.VIDEO) }
     var uiState by remember { mutableStateOf(initialState) }
     var seconds by remember { mutableStateOf(0) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
+    var cameraInitialized by remember { mutableStateOf(false) }
 
     LaunchedEffect(cameraReady) {
-        uiState = if (cameraReady) VideoUiState.READY else VideoUiState.PREPARING
+        if (cameraReady) {
+            cameraInitialized = true
+            uiState = VideoUiState.READY
+        } else if (!cameraInitialized) {
+            uiState = VideoUiState.PREPARING
+        }
     }
     LaunchedEffect(uiState) {
         if (uiState == VideoUiState.RECORDING) {
@@ -100,12 +106,19 @@ fun VideoFragment(
             }
         } else { seconds = 0 }
     }
-    DisposableEffect(Unit) {
-        onDispose {
-            cameraController.stopRecording()
+    LaunchedEffect(Unit) {
+        if (!cameraPermission.granted) {
+            cameraPermission.request()
+        }
+        if (!audioPermission.granted) {
+            audioPermission.request()
         }
     }
-
+    DisposableEffect(Unit) {
+        onDispose {
+            cameraController.stopRecordingAndRelease()
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -138,7 +151,8 @@ fun VideoFragment(
                     },
                     uiState = uiState,
                     seconds = seconds,
-                    hasAudioPermission = hasAudioPermission,
+                    hasCameraPermission = cameraPermission.granted,
+                    hasAudioPermission = audioPermission.granted,
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(4f / 3f)
@@ -154,7 +168,6 @@ fun VideoFragment(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     VideoControls(
-                        latestUri = latestElementGallery?.uri,
                         uiState = uiState,
                         onGalleryClick = onGalleryClick,
                         onToggleRecord = {
@@ -162,7 +175,7 @@ fun VideoFragment(
                                 VideoUiState.READY -> {
                                     uiState = VideoUiState.RECORDING
                                     seconds = 0
-                                    cameraController.startRecording(withAudio = hasAudioPermission) { event ->
+                                    cameraController.startRecording(withAudio = audioPermission.granted) { event ->
                                         when (event) {
                                             is VideoRecordEvent.Finalize -> {
                                                 uiState = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE)
@@ -207,7 +220,8 @@ fun VideoFragment(
                     },
                     uiState = uiState,
                     seconds = seconds,
-                    hasAudioPermission = hasAudioPermission,
+                    hasCameraPermission = cameraPermission.granted,
+                    hasAudioPermission = audioPermission.granted,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(3f / 4f)
@@ -223,7 +237,6 @@ fun VideoFragment(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     VideoControls(
-                        latestUri = latestElementGallery?.uri,
                         uiState = uiState,
                         onGalleryClick = onGalleryClick,
                         onToggleRecord = {
@@ -231,7 +244,7 @@ fun VideoFragment(
                                 VideoUiState.READY -> {
                                     uiState = VideoUiState.RECORDING
                                     seconds = 0
-                                    cameraController.startRecording(withAudio = hasAudioPermission) { event ->
+                                    cameraController.startRecording(withAudio = audioPermission.granted) { event ->
                                         when (event) {
                                             is VideoRecordEvent.Finalize -> {
                                                 uiState = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE)
@@ -317,6 +330,7 @@ private fun VideoPreviewBox(
     onPreviewViewReady: (PreviewView) -> Unit,
     uiState: VideoUiState,
     seconds: Int,
+    hasCameraPermission: Boolean,
     hasAudioPermission: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -326,15 +340,28 @@ private fun VideoPreviewBox(
             .background(MaterialTheme.colorScheme.secondary),
         contentAlignment = Alignment.Center
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).also { view ->
-                    onPreviewViewReady(view)
-                }
-            },
-            modifier = Modifier.fillMaxSize()
-        )
-        if (uiState == VideoUiState.PREPARING) {
+        if (hasCameraPermission) {
+            AndroidView(
+                factory = { ctx ->
+                    PreviewView(ctx).also { view ->
+                        onPreviewViewReady(view)
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "нет доступа к камере",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+        }
+        if (uiState == VideoUiState.PREPARING && hasCameraPermission) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -406,7 +433,6 @@ private fun VideoPreviewBox(
 
 @Composable
 private fun VideoControls(
-    latestUri: android.net.Uri?,
     uiState: VideoUiState,
     onGalleryClick: () -> Unit,
     onToggleRecord: () -> Unit,
@@ -422,14 +448,11 @@ private fun VideoControls(
                 .clickable(onClick = onGalleryClick),
             contentAlignment = Alignment.Center
         ) {
-            if (latestUri != null) {
-                AsyncImage(
-                    model = latestUri,
-                    contentDescription = "последнее фото",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.camera_side),
+                contentDescription = "галерея",
+                tint = MaterialTheme.colorScheme.background
+            )
         }
         Box(
             modifier = Modifier
@@ -532,14 +555,11 @@ private fun VideoControls(
                     .clickable(onClick = onGalleryClick),
                 contentAlignment = Alignment.Center
             ) {
-                if (latestUri != null) {
-                    AsyncImage(
-                        model = latestUri,
-                        contentDescription = "последнее фото",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.camera_side),
+                    contentDescription = "галерея",
+                    tint = MaterialTheme.colorScheme.background
+                )
             }
         }
     }
@@ -562,7 +582,6 @@ private fun VideoScreenPreview() {
         VideoFragment(
             onPhotoClick = {},
             onGalleryClick = {},
-            hasAudioPermission = false,
             initialState = VideoUiState.READY
         )
     }

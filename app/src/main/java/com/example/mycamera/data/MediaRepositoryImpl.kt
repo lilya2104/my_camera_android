@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -121,8 +122,8 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DATE_ADDED,
             MediaStore.Video.Media.DURATION,
-            MediaStore.Images.Media.WIDTH,
-            MediaStore.Images.Media.HEIGHT)
+            MediaStore.Video.Media.WIDTH,
+            MediaStore.Video.Media.HEIGHT)
         // в нужной папке
         val selection = "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
         // все вложенные пути
@@ -137,8 +138,8 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
             val DurCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
-            val wCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.WIDTH)
-            val hCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.HEIGHT)
+            val wCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
+            val hCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)

@@ -1,5 +1,8 @@
 package com.example.mycamera.ui.fragments
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -8,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,7 +19,6 @@ import androidx.compose.foundation.layout.Column
 import com.example.mycamera.R
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,13 +30,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,6 +66,8 @@ import com.example.mycamera.data.MediaRepository
 import com.example.mycamera.data.MediaRepositoryImpl
 import com.example.mycamera.data.MediaType
 import com.example.mycamera.ui.components.ModeSwitcher
+import com.example.mycamera.ui.components.hasPermission
+import com.example.mycamera.ui.components.rememberPermissionState
 import com.example.mycamera.ui.theme.MyCameraTheme
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -78,30 +82,41 @@ fun PhotoFragment(
     val lifecycleOwner = LocalLifecycleOwner.current
     val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
     val cameraController = remember { CameraController(context, lifecycleOwner, repository) }
-    val mediaList by remember(repository) {
-        repository.observeMedia()
-    }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val latestElementGallery = mediaList.firstOrNull()
 
     var mode by remember { mutableStateOf(MediaType.PHOTO) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
+    val zoomState by cameraController.zoomState.collectAsStateWithLifecycle()
+    var currentZoom by remember { mutableStateOf(1f) }
     var flash by remember { mutableStateOf(false) }
     val flashAlpha by animateFloatAsState(
         targetValue = if (flash) 0.2f else 0f,
         animationSpec = tween(durationMillis = 150)
     )
+
+    val cameraPermission = rememberPermissionState(Manifest.permission.CAMERA)
+    var askedPermission by remember { mutableStateOf(false) }
+
     LaunchedEffect(focusPoint) {
         if (focusPoint != null) {
             delay(1000)
             focusPoint = null
         }
     }
+    LaunchedEffect(zoomState) {
+        zoomState?.let { currentZoom = it.zoomRatio }
+    }
     LaunchedEffect(flash) {
         if (flash) {
             delay(300)
             flash = false
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (!cameraPermission.granted && !askedPermission) {
+            askedPermission = true
+            cameraPermission.request()
         }
     }
     DisposableEffect(Unit) {
@@ -140,8 +155,15 @@ fun PhotoFragment(
                         focusPoint = offset
                         previewView?.let { cameraController.focus(it, offset.x, offset.y) }
                     },
+                    onZoom = { zoomChange ->
+                        val min = zoomState?.minZoomRatio ?: 1f
+                        val max = zoomState?.maxZoomRatio ?: 1f
+                        currentZoom = (currentZoom * zoomChange).coerceIn(min, max)
+                        cameraController.setZoom(currentZoom)
+                    },
                     flashAlpha = flashAlpha,
                     focusPoint = focusPoint,
+                    hasCameraPermission = cameraPermission.granted,
                     modifier = Modifier
                         .fillMaxHeight()
                         .aspectRatio(4f / 3f)
@@ -157,7 +179,6 @@ fun PhotoFragment(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     PhotoControls(
-                        latestUri = latestElementGallery?.uri,
                         isSaving = isSaving,
                         onGalleryClick = onGalleryClick,
                         onCapture = {
@@ -198,8 +219,15 @@ fun PhotoFragment(
                         focusPoint = offset
                         previewView?.let { cameraController.focus(it, offset.x, offset.y) }
                     },
+                    onZoom = { zoomChange ->
+                        val min = zoomState?.minZoomRatio ?: 1f
+                        val max = zoomState?.maxZoomRatio ?: 1f
+                        currentZoom = (currentZoom * zoomChange).coerceIn(min, max)
+                        cameraController.setZoom(currentZoom)
+                    },
                     flashAlpha = flashAlpha,
                     focusPoint = focusPoint,
+                    hasCameraPermission = cameraPermission.granted,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(3f / 4f)
@@ -215,7 +243,6 @@ fun PhotoFragment(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     PhotoControls(
-                        latestUri = latestElementGallery?.uri,
                         isSaving = isSaving,
                         onGalleryClick = onGalleryClick,
                         onCapture = {
@@ -238,8 +265,10 @@ fun PhotoFragment(
 private fun CameraPreviewBox(
     onPreviewViewReady: (PreviewView) -> Unit,
     onTap: (Offset) -> Unit,
+    onZoom: (Float) -> Unit,
     flashAlpha: Float,
     focusPoint: Offset?,
+    hasCameraPermission: Boolean,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -248,20 +277,32 @@ private fun CameraPreviewBox(
             .background(MaterialTheme.colorScheme.secondary),
         contentAlignment = Alignment.Center
     ) {
-        AndroidView(
-            factory = { ctx ->
-                PreviewView(ctx).also { view ->
-                    onPreviewViewReady(view)
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        onTap(offset)
+        if (hasCameraPermission) {
+            AndroidView(
+                factory = { ctx -> PreviewView(ctx).also { onPreviewViewReady(it) } },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { onTap(it) } }
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, _, zoomChange, _ ->
+                            onZoom(zoomChange)
+                        }
                     }
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "нет доступа к камере",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
                 }
-        )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -285,7 +326,6 @@ private fun CameraPreviewBox(
 
 @Composable
 private fun PhotoControls(
-    latestUri: android.net.Uri?,
     isSaving: Boolean,
     onGalleryClick: () -> Unit,
     onCapture: () -> Unit,
@@ -301,14 +341,12 @@ private fun PhotoControls(
                 .clickable(onClick = onGalleryClick),
             contentAlignment = Alignment.Center
         ) {
-            if (latestUri != null) {
-                AsyncImage(
-                    model = latestUri,
-                    contentDescription = "последнее фото",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            Icon(
+                imageVector = ImageVector.vectorResource(R.drawable.gallery),
+                contentDescription = "галерея",
+                tint = MaterialTheme.colorScheme.background,
+                modifier = Modifier.size(28.dp)
+            )
         }
         Box(
             modifier = Modifier
@@ -381,14 +419,12 @@ private fun PhotoControls(
                     .clickable(onClick = onGalleryClick),
                 contentAlignment = Alignment.Center
             ) {
-                if (latestUri != null) {
-                    AsyncImage(
-                        model = latestUri,
-                        contentDescription = "последнее фото",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.gallery),
+                    contentDescription = "галерея",
+                    tint = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.size(28.dp)
+                )
             }
         }
     }

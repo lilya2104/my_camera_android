@@ -66,12 +66,6 @@ class CameraController(
 
     private var cameraSide: Int = CameraSelector.LENS_FACING_BACK
 
-//    fun hasAudioPermission(): Boolean =
-//        ContextCompat.checkSelfPermission(
-//            context,
-//            Manifest.permission.RECORD_AUDIO
-//        ) == PackageManager.PERMISSION_GRANTED
-
     fun start(previewView: PreviewView) {
         // объект для доступа к камере (поднятие камеры, привязка, отвязка)
         val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
@@ -104,7 +98,7 @@ class CameraController(
                 .build()
             preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
             val resolutionSelector = ResolutionSelector.Builder()
-                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                 .build()
 
             imageCapture = ImageCapture.Builder().setResolutionSelector(resolutionSelector).build()
@@ -214,6 +208,10 @@ class CameraController(
     }
 
     fun stopRecording() {
+        recording?.stop()
+        recording = null
+    }
+    fun stopRecordingAndRelease() {
         if (recording != null) {
             pendingRelease = true
             recording?.stop()

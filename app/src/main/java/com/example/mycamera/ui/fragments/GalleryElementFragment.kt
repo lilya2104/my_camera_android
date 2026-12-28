@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
 import com.example.mycamera.R
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -91,7 +93,9 @@ fun GalleryElementFragment(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                windowInsets = WindowInsets.safeDrawing,
+                windowInsets = WindowInsets.safeDrawing.only(
+                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                ),
                 colors = TopAppBarDefaults.topAppBarColors(MaterialTheme.colorScheme.background),
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
@@ -164,6 +168,7 @@ fun GalleryElementFragment(
                 ElementUiState.CONTENT -> {
                     val current = item ?: return@BoxWithConstraints
                     val ratio = when {
+                        current.type == MediaType.VIDEO -> 3f / 4f
                         current.width > 0 && current.height > 0 ->
                             current.width.toFloat() / current.height.toFloat()
                         else -> 1f
@@ -174,7 +179,6 @@ fun GalleryElementFragment(
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .padding(16.dp)
                                 .aspectRatio(ratio, matchHeightConstraintsFirst = isLandscape)
                                 .clip(RoundedCornerShape(24.dp))

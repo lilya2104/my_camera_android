@@ -1,6 +1,8 @@
 package com.example.mycamera.ui.components
 
+import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -11,7 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 
-fun hasPermission(context: android.content.Context, permission: String): Boolean =
+fun hasPermission(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
 @Composable
@@ -25,12 +27,10 @@ fun rememberPermissionState(permission: String): PermissionState {
         granted = result
     }
 
-    return remember(granted) {
-        PermissionState(
-            granted = granted,
-            request = { launcher.launch(permission) }
-        )
-    }
+    return PermissionState(
+        granted = granted,
+        request = { launcher.launch(permission) }
+    )
 }
 
 data class PermissionState(
