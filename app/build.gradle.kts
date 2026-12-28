@@ -69,6 +69,7 @@ dependencies {
     implementation("androidx.camera:camera-compose:${cameraxVersion}")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:${lifecycleVersion}")
     implementation("io.coil-kt.coil3:coil-compose:3.7.0")
+    implementation("io.coil-kt.coil3:coil-video:3.7.0")
     implementation("androidx.media3:media3-exoplayer:${media3Version}")
     implementation("androidx.media3:media3-ui:${media3Version}")
 }

@@ -1,13 +1,11 @@
 package com.example.mycamera.ui.fragments
 
+import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import com.example.mycamera.R
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,11 +21,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,11 +42,15 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import com.example.mycamera.data.MediaItem
 import com.example.mycamera.data.MediaRepository
 import com.example.mycamera.data.MediaRepositoryImpl
 import com.example.mycamera.data.MediaType
+import androidx.media3.common.MediaItem as ExoMediaItem
 import com.example.mycamera.ui.components.formateDate
 import com.example.mycamera.ui.components.formateTime
 import com.example.mycamera.ui.theme.MyCameraTheme
@@ -68,10 +70,10 @@ fun GalleryElementFragment(
     var uiState by remember { mutableStateOf(ElementUiState.LOADING) }
     var item by remember { mutableStateOf<MediaItem?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
-    var isPlaying by remember { mutableStateOf(false) }
-    var positionMs by remember { mutableStateOf(0L) }
+    var isDeleting by remember { mutableStateOf(false) }
 
     LaunchedEffect(uri) {
+        uiState = ElementUiState.LOADING
         try {
             item = repository.findMedia(uri)
             uiState = if (item != null) ElementUiState.CONTENT else ElementUiState.ERROR
@@ -157,7 +159,7 @@ fun GalleryElementFragment(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Spacer(Modifier.height(28.dp))
+                        Spacer(Modifier.height(52.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -166,22 +168,19 @@ fun GalleryElementFragment(
                                 .background(MaterialTheme.colorScheme.secondary),
                             contentAlignment = Alignment.Center
                         ) {
-                            AsyncImage(
-                                model = current.uri,
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        if (current.type == MediaType.VIDEO) {
-                            VideoControls(
-                                isPlaying = isPlaying,
-                                positionMs = positionMs,
-                                durationMs = current.duration ?: 0L,
-                                onTogglePlay = { isPlaying = !isPlaying },
-                                onSeek = { positionMs = it }
-                            )
+                            if (current.type == MediaType.VIDEO) {
+                                VideoPlayer(
+                                    uri = current.uri,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                AsyncImage(
+                                    model = current.uri,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
                     }
                 }
@@ -208,16 +207,17 @@ fun GalleryElementFragment(
                         showDeleteDialog = false
                         scope.launch {
                             val result = repository.deleteMedia(uri)
+                            isDeleting = false
+                            showDeleteDialog = false
                             if (result.isSuccess) {
                                 onBackClick()
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.padding(end = 16.dp)
+                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
                 ) {
                     Text(
-                        text = "удалить",
+                        text = if (isDeleting) "удаление..." else "удалить",
                         color = MaterialTheme.colorScheme.background,
                         style = MaterialTheme.typography.bodyLarge
                     )
@@ -225,9 +225,9 @@ fun GalleryElementFragment(
             },
             dismissButton = {
                 Button(
+                    enabled = !isDeleting,
                     onClick = { showDeleteDialog = false },
-                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.padding(start = 16.dp)
+                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
 
                 ) {
                     Text(
@@ -241,87 +241,35 @@ fun GalleryElementFragment(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VideoControls(
-    isPlaying: Boolean,
-    positionMs: Long,
-    durationMs: Long,
-    onTogglePlay: () -> Unit,
-    onSeek: (Long) -> Unit
+private fun VideoPlayer(
+    uri: Uri,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 10.dp, top = 26.dp, end = 16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onTogglePlay) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(
-                        if (isPlaying) R.drawable.stop else R.drawable.start
-                    ),
-                    contentDescription = if (isPlaying) "пауза" else "воспроизвести",
-                    tint = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.size(32.dp)
-                )
-            }
-            Slider(
-                value = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f,
-//                value = 0.3f,
-                onValueChange = { onSeek((it * durationMs).toLong()) },
-                thumb = {},
-                track = { sliderState ->
-                    val fraction = sliderState.value
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.secondary)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(fraction)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primary)
-                        )
-                    }
-                },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 50.dp, end = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = formatDuration(positionMs),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodySmall
-            )
-            Text(
-                text = formatDuration(durationMs),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.bodySmall
-            )
+    val context = LocalContext.current
+    val exoPlayer = remember(uri) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(ExoMediaItem.fromUri(uri))
+            prepare()
         }
     }
-}
 
-private fun formatDuration(ms: Long): String {
-    val totalSec = ms / 1000
-    val h = totalSec / 3600
-    val m = (totalSec % 3600) / 60
-    val s = totalSec % 60
-    return if (h > 0) "%02d:%02d:%02d".format(h, m, s)
-    else "%02d:%02d".format(m, s)
+    // Освобождаем плеер при уходе с экрана (ТЗ: ресурсы освобождаются)
+    DisposableEffect(uri) {
+        onDispose {
+            exoPlayer.release()
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                player = exoPlayer
+                useController = true
+            }
+        },
+        modifier = modifier
+    )
 }
 
 @Preview(showSystemUi = true, name = "element photo")

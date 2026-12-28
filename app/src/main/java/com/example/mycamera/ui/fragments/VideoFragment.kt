@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.example.mycamera.R
 import com.example.mycamera.camera.CameraController
 import com.example.mycamera.data.MediaRepository
@@ -68,12 +70,16 @@ fun VideoFragment(
     onPhotoClick: () -> Unit,
     onGalleryClick: () -> Unit,
     hasAudioPermission: Boolean = false,
-    initialState: VideoUiState = VideoUiState.READY
+    initialState: VideoUiState = VideoUiState.PREPARING
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
     val cameraController = remember { CameraController(context, lifecycleOwner, repository) }
+    val mediaList by remember(repository) {
+        repository.observeMedia()
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val latestElementGallery = mediaList.firstOrNull()
 
     var mode by remember { mutableStateOf(MediaType.VIDEO) }
     var uiState by remember { mutableStateOf(initialState) }
@@ -92,7 +98,7 @@ fun VideoFragment(
                 delay(1000)
                 seconds++
             }
-        }
+        } else { seconds = 0 }
     }
     DisposableEffect(Unit) {
         onDispose {
@@ -134,7 +140,7 @@ fun VideoFragment(
                         .fillMaxWidth()
                         .aspectRatio(3f / 4f)
                         .clip(RoundedCornerShape(24.dp))
-                        .background(Color.White),
+                        .background(MaterialTheme.colorScheme.secondary),
                     contentAlignment = Alignment.Center
                 ) {
                     AndroidView(
@@ -146,6 +152,30 @@ fun VideoFragment(
                         },
                         modifier = Modifier.fillMaxSize()
                     )
+
+                    if (uiState == VideoUiState.PREPARING) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(MaterialTheme.colorScheme.secondary)
+                                .clickable(enabled = true, onClick = {}),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "подождите",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    text = "идет подготовка камеры...",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier
@@ -208,7 +238,16 @@ fun VideoFragment(
                             .background(MaterialTheme.colorScheme.primary)
                             .clickable(onClick = onGalleryClick),
                         contentAlignment = Alignment.Center
-                    ) { }
+                    ) {
+                        if (latestElementGallery != null) {
+                            AsyncImage(
+                                model = latestElementGallery.uri,
+                                contentDescription = "последнее фото",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
@@ -225,7 +264,7 @@ fun VideoFragment(
                                                 is VideoRecordEvent.Start -> {}
                                                 is VideoRecordEvent.Finalize -> {
                                                     if (event.error == VideoRecordEvent.Finalize.ERROR_NONE) {
-                                                        uiState = VideoUiState.SAVING
+                                                        uiState = VideoUiState.READY
                                                     } else {
                                                         uiState = VideoUiState.ERROR
                                                     }
@@ -236,6 +275,7 @@ fun VideoFragment(
                                     }
 
                                     VideoUiState.RECORDING -> {
+                                        uiState = VideoUiState.SAVING
                                         cameraController.stopRecording()
                                     }
                                     else -> Unit
@@ -265,7 +305,9 @@ fun VideoFragment(
                             .size(58.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primary)
-                            .clickable(enabled = uiState == VideoUiState.READY) { },
+                            .clickable(enabled = uiState == VideoUiState.READY) {
+                                previewView?.let { cameraController.switchCamera(it) }
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -277,31 +319,7 @@ fun VideoFragment(
                 }
             }
         }
-        if (uiState == VideoUiState.PREPARING) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(if (uiState == VideoUiState.PREPARING) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.background.copy(alpha = 0.8f))
-                    .clickable(enabled = true, onClick = {}),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "подождите",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "идет подготовка камеры...",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        } else if (uiState == VideoUiState.ERROR || uiState == VideoUiState.SAVING) {
+        if (uiState == VideoUiState.ERROR || uiState == VideoUiState.SAVING) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

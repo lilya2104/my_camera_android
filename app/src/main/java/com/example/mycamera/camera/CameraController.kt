@@ -27,6 +27,9 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import androidx.camera.video.FallbackStrategy
 import com.example.mycamera.data.MediaRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -62,11 +65,11 @@ class CameraController(
 
     private var cameraSide: Int = CameraSelector.LENS_FACING_BACK
 
-    fun hasAudioPermission(): Boolean =
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
+//    fun hasAudioPermission(): Boolean =
+//        ContextCompat.checkSelfPermission(
+//            context,
+//            Manifest.permission.RECORD_AUDIO
+//        ) == PackageManager.PERMISSION_GRANTED
 
     fun start(previewView: PreviewView) {
         // объект для доступа к камере (поднятие камеры, привязка, отвязка)
@@ -77,6 +80,7 @@ class CameraController(
                 cameraProvider = cameraProviderFuture.get() // запись в переменную чтоб использовать во всем контроллере
                 bindUseCases(previewView) // привязать камеру к жизненному циклу приложения
             } catch (e: Exception) {
+                android.util.Log.e("CameraController", "start failed: ${e.message}", e)
                 _cameraReady.value = false
             }
         }, ContextCompat.getMainExecutor(context))
@@ -84,27 +88,38 @@ class CameraController(
 
     private fun bindUseCases(previewView: PreviewView) {
         val provider = cameraProvider ?: return
-        val selector = CameraSelector.Builder().requireLensFacing(cameraSide).build()
-        val recorder = Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.FHD)).build()
+        val cameraSelector = CameraSelector.Builder().requireLensFacing(cameraSide).build()
+        val qualitySelector = QualitySelector.fromOrderedList(
+            listOf(Quality.FHD, Quality.HD, Quality.SD),
+            FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
+        )
+        val recorder = Recorder.Builder()
+            .setQualitySelector(qualitySelector)
+            .setAspectRatio(androidx.camera.core.AspectRatio.RATIO_4_3)
+            .build()
         preview = Preview.Builder().build().also {
             it.setSurfaceProvider(previewView.surfaceProvider)
         }
         val resolutionSelector = ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
             .build()
 
         imageCapture = ImageCapture.Builder().setResolutionSelector(resolutionSelector).build()
         videoCapture = VideoCapture.withOutput(recorder)
 
         try {
-            provider.unbindAll()
+            _cameraReady.value = false
+            preview?.let { provider.unbind(it) }
+            imageCapture?.let { provider.unbind(it) }
+            videoCapture?.let { provider.unbind(it) }
             camera = provider.bindToLifecycle(
-                lifecycleOwner, selector, preview, imageCapture, videoCapture
+                lifecycleOwner, cameraSelector, preview, imageCapture, videoCapture
             )
             _zoomState.value = camera?.cameraInfo?.zoomState?.value
             _isFrontCamera.value = cameraSide == CameraSelector.LENS_FACING_FRONT
             _cameraReady.value = true
         } catch (e: Exception) {
+            android.util.Log.e("CameraController", "bindUseCases failed: ${e.message}", e)
             _cameraReady.value = false
         }
     }
@@ -178,7 +193,7 @@ class CameraController(
             .build()
 
         val pendingRecording = capture.output.prepareRecording(context, outputOptions)
-        val activeRecording = if (withAudio && hasAudioPermission()) {
+        val activeRecording = if (withAudio) {
             pendingRecording.withAudioEnabled()
         } else {
             pendingRecording
@@ -207,7 +222,16 @@ class CameraController(
     fun release() {
         recording?.stop()
         recording = null
-        cameraProvider?.unbindAll()
+        cameraProvider?.let { provider ->
+            preview?.let { provider.unbind(it) }
+            imageCapture?.let { provider.unbind(it) }
+            videoCapture?.let { provider.unbind(it) }
+        }
+        preview = null
+        imageCapture = null
+        videoCapture = null
+        camera = null
+        _cameraReady.value = false
         executor.shutdown()
     }
 }
