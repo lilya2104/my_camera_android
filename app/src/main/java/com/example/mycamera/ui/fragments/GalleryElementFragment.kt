@@ -3,15 +3,19 @@ package com.example.mycamera.ui.fragments
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import com.example.mycamera.R
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -87,7 +91,7 @@ fun GalleryElementFragment(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                modifier = Modifier.padding(top = 24.dp),
+                windowInsets = WindowInsets.safeDrawing,
                 colors = TopAppBarDefaults.topAppBarColors(MaterialTheme.colorScheme.background),
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
@@ -132,38 +136,47 @@ fun GalleryElementFragment(
             )
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.Center
+                .padding(innerPadding)
         ) {
+            val isLandscape = maxWidth > maxHeight
             when (uiState) {
                 ElementUiState.LOADING -> {
-                    Text(
-                        text = "загрузка...",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "загрузка...",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
                 }
                 ElementUiState.ERROR -> {
-                    Text(
-                        text = "файл недоступен",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "файл недоступен",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
                 }
                 ElementUiState.CONTENT -> {
-                    val current = item ?: return@Box
-                    Column(
+                    val current = item ?: return@BoxWithConstraints
+                    val ratio = when {
+                        current.width > 0 && current.height > 0 ->
+                            current.width.toFloat() / current.height.toFloat()
+                        else -> 1f
+                    }
+                    Box(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        contentAlignment = Alignment.Center
                     ) {
-                        Spacer(Modifier.height(52.dp))
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .aspectRatio(3f / 4f)
+                                .padding(16.dp)
+                                .aspectRatio(ratio, matchHeightConstraintsFirst = isLandscape)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(MaterialTheme.colorScheme.secondary),
                             contentAlignment = Alignment.Center
@@ -253,14 +266,11 @@ private fun VideoPlayer(
             prepare()
         }
     }
-
-    // Освобождаем плеер при уходе с экрана (ТЗ: ресурсы освобождаются)
     DisposableEffect(uri) {
         onDispose {
             exoPlayer.release()
         }
     }
-
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {

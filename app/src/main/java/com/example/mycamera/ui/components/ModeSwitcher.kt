@@ -4,9 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,27 +27,43 @@ import com.example.mycamera.data.MediaType
 fun ModeSwitcher(
     selected: MediaType,
     onSelect: (MediaType) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontal: Boolean = false
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ModeTab(
-            text = "фото",
-            active = selected == MediaType.PHOTO,
-            onClick = { onSelect(MediaType.PHOTO) }
-        )
-        Spacer(Modifier.width(64.dp))
-        ModeTab(
-            text = "видео",
-            active = selected == MediaType.VIDEO,
-            onClick = { onSelect(MediaType.VIDEO) }
-        )
+    if (horizontal) {
+        Column(
+            modifier = modifier.padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(48.dp)
+        ) {
+            ModeTab(
+                text = "видео",
+                active = selected == MediaType.VIDEO,
+                onClick = { onSelect(MediaType.VIDEO) }
+            )
+            ModeTab(
+                text = "фото",
+                active = selected == MediaType.PHOTO,
+                onClick = { onSelect(MediaType.PHOTO) }
+            )
+        }
+    } else {
+        Row(
+            modifier = modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(64.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ModeTab(
+                text = "фото",
+                active = selected == MediaType.PHOTO,
+                onClick = { onSelect(MediaType.PHOTO) }
+            )
+            ModeTab(
+                text = "видео",
+                active = selected == MediaType.VIDEO,
+                onClick = { onSelect(MediaType.VIDEO) }
+            )
+        }
     }
 }
 

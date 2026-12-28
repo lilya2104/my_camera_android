@@ -1,18 +1,23 @@
 package com.example.mycamera.ui.fragments
 
+import android.R.attr.maxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -90,7 +95,7 @@ fun GalleryFragment(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                modifier = Modifier.padding(top = 24.dp),
+                windowInsets = WindowInsets.safeDrawing,
                 colors = TopAppBarDefaults.topAppBarColors(MaterialTheme.colorScheme.background),
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
@@ -106,24 +111,27 @@ fun GalleryFragment(
                     Text(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 84.dp),
+                            .padding(start = 72.dp),
                         text = "галерея",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.surface
                     )
                 },
+
             )
         }
     ) { innerPadding ->
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.Center
+                .padding(innerPadding)
         ) {
+            val isLandscape = maxWidth > maxHeight
+
             when (uiState) {
                 GalleryUiState.LOADING -> {
                     Column(
+                        modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -174,17 +182,20 @@ fun GalleryFragment(
                         Spacer(Modifier.height(16.dp))
                         Button(
                             onClick = { reloadKey++ },
-                            colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.secondary)) {
+                            colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.secondary)
+                        ) {
                             Text(
                                 text = "повторить",
                                 color = MaterialTheme.colorScheme.surface,
-                                style = MaterialTheme.typography.bodyLarge)
+                                style = MaterialTheme.typography.bodyLarge
+                            )
                         }
                     }
                 }
                 GalleryUiState.CONTENT -> {
                     GalleryGrid(
                         items = items,
+                        columns = if (isLandscape) 5 else 3,
                         onElementClick = onElementClick
                     )
                 }
@@ -196,6 +207,7 @@ fun GalleryFragment(
 @Composable
 private fun GalleryGrid(
     items: List<MediaItem>,
+    columns: Int,
     onElementClick: (String) -> Unit
 ) {
     val grouped = remember(items) {
@@ -204,7 +216,7 @@ private fun GalleryGrid(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(columns),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -251,7 +263,7 @@ private fun GalleryElem(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(6.dp)
+                    .padding(4.dp)
                     .size(28.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.background),
@@ -267,8 +279,6 @@ private fun GalleryElem(
         }
     }
 }
-
-
 
 @Preview(showSystemUi = true, name = "gallery")
 @Composable

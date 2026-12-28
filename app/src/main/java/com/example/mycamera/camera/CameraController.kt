@@ -47,6 +47,7 @@ class CameraController(
     private var imageCapture: ImageCapture? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
+    private var pendingRelease = false
 
     // фоновый поток для съемки
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -88,38 +89,33 @@ class CameraController(
 
     private fun bindUseCases(previewView: PreviewView) {
         val provider = cameraProvider ?: return
-        val cameraSelector = CameraSelector.Builder().requireLensFacing(cameraSide).build()
-        val qualitySelector = QualitySelector.fromOrderedList(
-            listOf(Quality.FHD, Quality.HD, Quality.SD),
-            FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
-        )
-        val recorder = Recorder.Builder()
-            .setQualitySelector(qualitySelector)
-            .setAspectRatio(androidx.camera.core.AspectRatio.RATIO_4_3)
-            .build()
-        preview = Preview.Builder().build().also {
-            it.setSurfaceProvider(previewView.surfaceProvider)
-        }
-        val resolutionSelector = ResolutionSelector.Builder()
-            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
-            .build()
-
-        imageCapture = ImageCapture.Builder().setResolutionSelector(resolutionSelector).build()
-        videoCapture = VideoCapture.withOutput(recorder)
-
         try {
             _cameraReady.value = false
-            preview?.let { provider.unbind(it) }
-            imageCapture?.let { provider.unbind(it) }
-            videoCapture?.let { provider.unbind(it) }
-            camera = provider.bindToLifecycle(
-                lifecycleOwner, cameraSelector, preview, imageCapture, videoCapture
+            provider.unbindAll()
+
+            val cameraSelector = CameraSelector.Builder().requireLensFacing(cameraSide).build()
+            val qualitySelector = QualitySelector.fromOrderedList(
+                listOf(Quality.FHD, Quality.HD, Quality.SD),
+                FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)
             )
+            val recorder = Recorder.Builder()
+                .setQualitySelector(qualitySelector)
+                .setAspectRatio(androidx.camera.core.AspectRatio.RATIO_4_3)
+                .build()
+            preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+            val resolutionSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                .build()
+
+            imageCapture = ImageCapture.Builder().setResolutionSelector(resolutionSelector).build()
+            videoCapture = VideoCapture.withOutput(recorder)
+
+            camera = provider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageCapture, videoCapture)
             _zoomState.value = camera?.cameraInfo?.zoomState?.value
             _isFrontCamera.value = cameraSide == CameraSelector.LENS_FACING_FRONT
             _cameraReady.value = true
         } catch (e: Exception) {
-            android.util.Log.e("CameraController", "bindUseCases failed: ${e.message}", e)
+            android.util.Log.e("CameraController", "bindUseCases failed for side=$cameraSide: ${e.message}", e)
             _cameraReady.value = false
         }
     }
@@ -207,6 +203,10 @@ class CameraController(
                 is VideoRecordEvent.Finalize -> {
                     _isRecording.value = false
                     onEvent(event)
+                    if (pendingRelease) {
+                        pendingRelease = false
+                        release()
+                    }
                 }
                 else -> onEvent(event)
             }
@@ -214,8 +214,12 @@ class CameraController(
     }
 
     fun stopRecording() {
-        recording?.stop()
-        recording = null
+        if (recording != null) {
+            pendingRelease = true
+            recording?.stop()
+        } else {
+            release()
+        }
     }
 
     // освободление ресурсов

@@ -55,11 +55,15 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DATE_ADDED,
             MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.WIDTH,
+            MediaStore.MediaColumns.HEIGHT,
             MediaStore.Video.VideoColumns.DURATION
         ), null, null, null)?.use { cursor ->
             if (!cursor.moveToFirst()) return@withContext null
             val mime = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)) ?: ""
             val dateAdded = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED))
+            val width = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.WIDTH))
+            val height = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.HEIGHT))
             val duration = if (mime.startsWith("video/")) {
                 cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.VideoColumns.DURATION))
             } else null
@@ -67,7 +71,9 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
                 uri = parsed,
                 type = if (mime.startsWith("video/")) MediaType.VIDEO else MediaType.PHOTO,
                 dateCreated = dateAdded * 1000L,
-                duration = duration
+                duration = duration,
+                width = width,
+                height = height
             )
         }
     }
@@ -77,7 +83,9 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
         // какие коллонки вернуть
         val fields = arrayOf(
             MediaStore.Images.Media._ID,
-            MediaStore.Images.Media.DATE_ADDED)
+            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT)
         // в нужной папке
         val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
         // все вложенные пути
@@ -91,13 +99,17 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
         )?.use { cursor -> // ответ типа таблицы с колонками
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.DATE_ADDED)
+            val wCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.WIDTH)
+            val hCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.HEIGHT)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 val dateAdded = cursor.getLong(dateCol)
+                val width = cursor.getInt(wCol)
+                val height = cursor.getInt(hCol)
                 val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
 
-                result.add(MediaItem(uri, MediaType.PHOTO, dateAdded*1000L))
+                result.add(MediaItem(uri, MediaType.PHOTO, dateAdded*1000L, width = width, height = height))
             }
         }
         return result
@@ -108,7 +120,9 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
         val fields = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DATE_ADDED,
-            MediaStore.Video.Media.DURATION)
+            MediaStore.Video.Media.DURATION,
+            MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT)
         // в нужной папке
         val selection = "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
         // все вложенные пути
@@ -123,14 +137,18 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
             val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
             val DurCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+            val wCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.WIDTH)
+            val hCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media.HEIGHT)
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 val dateAdded = cursor.getLong(dateCol)
                 val duration = cursor.getLong(DurCol)
+                val width = cursor.getInt(wCol)
+                val height = cursor.getInt(hCol)
                 val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
 
-                result.add(MediaItem(uri, MediaType.VIDEO, dateAdded*1000L, duration))
+                result.add(MediaItem(uri, MediaType.VIDEO, dateAdded*1000L, duration, width, height))
             }
         }
         return result
@@ -178,21 +196,4 @@ class MediaRepositoryImpl(private val context: Context) : MediaRepository {
             if (deleted <= 0) error("файл не найден")
         }
     }
-
-
-//    suspend fun loadMedia(): List<MediaItem> {
-//        val now = System.currentTimeMillis()
-//        return listOf(
-//            MediaItem(Uri.parse("content://test/photo1"), MediaType.PHOTO, now - 1_000),
-//            MediaItem(Uri.parse("content://test/video1"), MediaType.VIDEO, now - 2_000, 83_000),
-//            MediaItem(Uri.parse("content://test/photo2"), MediaType.PHOTO, now - 3_000),
-//            MediaItem(Uri.parse("content://test/photo3"), MediaType.PHOTO, now - 86_400_000), // вчера
-//            MediaItem(Uri.parse("content://test/video2"), MediaType.VIDEO, now - 86_401_000, 154_000)
-//        )
-//    }
-//
-//    suspend fun findMedia(uri: String): MediaItem? =
-//        loadMedia().firstOrNull { it.uri.toString() == uri }
-//
-//    suspend fun deleteMedia(uri: String): Result<Unit> = Result.success(Unit)
 }
