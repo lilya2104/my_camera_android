@@ -36,6 +36,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +46,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +60,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -70,6 +76,7 @@ import com.example.mycamera.ui.components.hasPermission
 import com.example.mycamera.ui.components.rememberPermissionState
 import com.example.mycamera.ui.theme.MyCameraTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -82,21 +89,22 @@ fun PhotoFragment(
     val lifecycleOwner = LocalLifecycleOwner.current
     val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
     val cameraController = remember { CameraController(context, lifecycleOwner, repository) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var mode by remember { mutableStateOf(MediaType.PHOTO) }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
     var isSaving by remember { mutableStateOf(false) }
     var focusPoint by remember { mutableStateOf<Offset?>(null) }
-    val zoomState by cameraController.zoomState.collectAsStateWithLifecycle()
     var currentZoom by remember { mutableStateOf(1f) }
     var flash by remember { mutableStateOf(false) }
+    val zoomState by cameraController.zoomState.collectAsStateWithLifecycle()
     val flashAlpha by animateFloatAsState(
         targetValue = if (flash) 0.2f else 0f,
         animationSpec = tween(durationMillis = 150)
     )
 
     val cameraPermission = rememberPermissionState(Manifest.permission.CAMERA)
-    var askedPermission by remember { mutableStateOf(false) }
 
     LaunchedEffect(focusPoint) {
         if (focusPoint != null) {
@@ -114,8 +122,7 @@ fun PhotoFragment(
         }
     }
     LaunchedEffect(Unit) {
-        if (!cameraPermission.granted && !askedPermission) {
-            askedPermission = true
+        if (!cameraPermission.granted) {
             cameraPermission.request()
         }
     }
@@ -181,10 +188,17 @@ fun PhotoFragment(
                     PhotoControls(
                         isSaving = isSaving,
                         onGalleryClick = onGalleryClick,
+                        hasCameraPermission = cameraPermission.granted,
                         onCapture = {
                             isSaving = true
                             flash = true
-                            cameraController.takePhoto { isSaving = false }
+                            cameraController.takePhoto { result ->
+                                isSaving = false
+                                scope.launch {
+                                    val message = if (result.isSuccess) "фото сохранено" else "не удалось сохранить фото"
+                                    snackbarHostState.showSnackbar(message)
+                                }
+                            }
                         },
                         onSwitchCamera = {
                             previewView?.let { cameraController.switchCamera(it) }
@@ -245,10 +259,17 @@ fun PhotoFragment(
                     PhotoControls(
                         isSaving = isSaving,
                         onGalleryClick = onGalleryClick,
+                        hasCameraPermission = cameraPermission.granted,
                         onCapture = {
                             isSaving = true
                             flash = true
-                            cameraController.takePhoto { isSaving = false }
+                            cameraController.takePhoto { result ->
+                                isSaving = false
+                                scope.launch {
+                                    val message = if (result.isSuccess) "фото сохранено" else "не удалось сохранить фото"
+                                    snackbarHostState.showSnackbar(message)
+                                }
+                            }
                         },
                         onSwitchCamera = {
                             previewView?.let { cameraController.switchCamera(it) }
@@ -258,6 +279,21 @@ fun PhotoFragment(
                 }
             }
         }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(16.dp),
+            snackbar = { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.background,
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+        )
     }
 }
 
@@ -300,6 +336,13 @@ private fun CameraPreviewBox(
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.bodyLarge
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "разрешить доступ можно в настройках",
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
@@ -327,6 +370,7 @@ private fun CameraPreviewBox(
 @Composable
 private fun PhotoControls(
     isSaving: Boolean,
+    hasCameraPermission: Boolean,
     onGalleryClick: () -> Unit,
     onCapture: () -> Unit,
     onSwitchCamera: () -> Unit,
@@ -360,7 +404,7 @@ private fun PhotoControls(
                     .size(64.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.surface)
-                    .clickable(enabled = !isSaving, onClick = onCapture)
+                    .clickable(enabled = !isSaving && hasCameraPermission, onClick = onCapture)
             )
         }
         Box(
@@ -368,7 +412,7 @@ private fun PhotoControls(
                 .size(58.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
-                .clickable(onClick = onSwitchCamera),
+                .clickable(enabled = hasCameraPermission, onClick = onSwitchCamera),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -387,7 +431,7 @@ private fun PhotoControls(
                     .size(58.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
-                    .clickable(onClick = onSwitchCamera),
+                    .clickable(enabled = hasCameraPermission, onClick = onSwitchCamera),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -408,7 +452,7 @@ private fun PhotoControls(
                         .size(64.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surface)
-                        .clickable(enabled = !isSaving, onClick = onCapture)
+                        .clickable(enabled = !isSaving && hasCameraPermission, onClick = onCapture)
                 )
             }
             Box(

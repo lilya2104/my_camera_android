@@ -48,6 +48,7 @@ class CameraController(
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var pendingRelease = false
+    private var switchingCamera = false
 
     // фоновый поток для съемки
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -105,7 +106,10 @@ class CameraController(
             videoCapture = VideoCapture.withOutput(recorder)
 
             camera = provider.bindToLifecycle(lifecycleOwner, cameraSelector, preview, imageCapture, videoCapture)
-            _zoomState.value = camera?.cameraInfo?.zoomState?.value
+            camera?.cameraInfo?.zoomState?.removeObservers(lifecycleOwner)
+            camera?.cameraInfo?.zoomState?.observe(lifecycleOwner) { state ->
+                _zoomState.value = state
+            }
             _isFrontCamera.value = cameraSide == CameraSelector.LENS_FACING_FRONT
             _cameraReady.value = true
         } catch (e: Exception) {
@@ -122,13 +126,43 @@ class CameraController(
         }
         bindUseCases(previewView)
     }
+    fun switchCameraInVideo() {
+        if (switchingCamera) return
+
+        val provider = cameraProvider ?: return
+        val currentVideoCapture = videoCapture ?: return
+        val currentPreview = preview ?: return
+
+        switchingCamera = true
+        val oldCameraSide = cameraSide
+
+        try {
+            val newCameraSide = if (cameraSide == CameraSelector.LENS_FACING_BACK) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
+            val newSelector = CameraSelector.Builder().requireLensFacing(newCameraSide).build()
+
+            provider.unbindAll()
+
+            camera = provider.bindToLifecycle(
+                lifecycleOwner, newSelector, currentPreview, currentVideoCapture
+            )
+            cameraSide = newCameraSide
+            _isFrontCamera.value = cameraSide == CameraSelector.LENS_FACING_FRONT
+        } catch (e: Exception) {
+            cameraSide = oldCameraSide
+            val oldSelector = CameraSelector.Builder().requireLensFacing(oldCameraSide).build()
+            camera = provider.bindToLifecycle(
+                lifecycleOwner, oldSelector, currentPreview, currentVideoCapture
+            )
+        } finally {
+            switchingCamera = false
+        }
+    }
 
     fun setZoom(ratio: Float) {
         val cam = camera ?: return
         val zoomState = cam.cameraInfo.zoomState.value ?: return
         val clamped = ratio.coerceIn(zoomState.minZoomRatio, zoomState.maxZoomRatio)
         cam.cameraControl.setZoomRatio(clamped)
-        _zoomState.value = zoomState
     }
 
     fun focus(previewView: PreviewView, x: Float, y: Float) {
@@ -140,15 +174,19 @@ class CameraController(
     }
 
     fun takePhoto(onResult: (Result<Uri>) -> Unit) {
-        val capture = imageCapture ?: return
-        val uri = mediaRepository.createPhotoUri() ?: return
-
+        val capture = imageCapture ?: run {
+            onResult(Result.failure(IllegalStateException("камера не готова")))
+            return
+        }
+        val uri = mediaRepository.createPhotoUri() ?: run {
+            onResult(Result.failure(IllegalStateException("не удалось создать фото")))
+            return
+        }
         val stream = mediaRepository.openOutputStream(uri) ?: run {
             mediaRepository.cancelPending(uri)
             onResult(Result.failure(IllegalStateException("не удалось открыть поток")))
             return
         }
-
         val outputOptions = ImageCapture.OutputFileOptions.Builder(stream).build()
 
         capture.takePicture(
@@ -157,7 +195,7 @@ class CameraController(
             object : ImageCapture.OnImageSavedCallback {
             override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                 mediaRepository.finishPending(uri)
-                onResult(Result.success(uri as Uri))
+                onResult(Result.success(uri))
             }
             override fun onError(exception: ImageCaptureException) {
                 mediaRepository.cancelPending(uri)
@@ -170,8 +208,10 @@ class CameraController(
     fun startRecording(
         withAudio: Boolean,
         onEvent: (VideoRecordEvent) -> Unit
-    ) {
-        val capture = videoCapture ?: return
+    ): Boolean {
+        if (recording != null) return false
+
+        val capture = videoCapture ?: return false
         val contentValues = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "VID_${System.currentTimeMillis()}.mp4")
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -181,13 +221,10 @@ class CameraController(
             .Builder(context.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
             .setContentValues(contentValues)
             .build()
-
         val pendingRecording = capture.output.prepareRecording(context, outputOptions)
-        val activeRecording = if (withAudio) {
-            pendingRecording.withAudioEnabled()
-        } else {
-            pendingRecording
-        }
+            .asPersistentRecording()
+        val activeRecording = if (withAudio) pendingRecording.withAudioEnabled() else pendingRecording
+
         recording = activeRecording.start(ContextCompat.getMainExecutor(context)) { event ->
             when (event) {
                 is VideoRecordEvent.Start -> {
@@ -196,7 +233,10 @@ class CameraController(
                 }
                 is VideoRecordEvent.Finalize -> {
                     _isRecording.value = false
+                    recording = null
+
                     onEvent(event)
+
                     if (pendingRelease) {
                         pendingRelease = false
                         release()
@@ -205,11 +245,11 @@ class CameraController(
                 else -> onEvent(event)
             }
         }
+        return true
     }
 
     fun stopRecording() {
         recording?.stop()
-        recording = null
     }
     fun stopRecordingAndRelease() {
         if (recording != null) {

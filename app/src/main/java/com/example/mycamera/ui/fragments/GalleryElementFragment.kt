@@ -2,9 +2,11 @@ package com.example.mycamera.ui.fragments
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -12,12 +14,11 @@ import androidx.compose.foundation.layout.aspectRatio
 import com.example.mycamera.R
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -27,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -49,6 +52,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
@@ -73,6 +79,8 @@ fun GalleryElementFragment(
     val context = LocalContext.current
     val repository: MediaRepository = remember { MediaRepositoryImpl(context) }
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
     var uiState by remember { mutableStateOf(ElementUiState.LOADING) }
     var item by remember { mutableStateOf<MediaItem?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -91,6 +99,7 @@ fun GalleryElementFragment(
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 windowInsets = WindowInsets.safeDrawing.only(
@@ -207,51 +216,58 @@ fun GalleryElementFragment(
 
     if (showDeleteDialog) {
         AlertDialog(
-            onDismissRequest = { showDeleteDialog = false },
+            onDismissRequest = { if (!isDeleting) showDeleteDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
             title = {
-                Text(
-                    text = "вы действительно хотите удалить элемент?",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.background,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDeleteDialog = false
-                        scope.launch {
-                            val result = repository.deleteMedia(uri)
-                            isDeleting = false
-                            showDeleteDialog = false
-                            if (result.isSuccess) {
-                                onBackClick()
-                            }
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
-                ) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (isDeleting) "удаление..." else "удалить",
+                        text = "вы действительно хотите удалить элемент?",
+                        textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.background,
-                        style = MaterialTheme.typography.bodyLarge
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
-            dismissButton = {
-                Button(
-                    enabled = !isDeleting,
-                    onClick = { showDeleteDialog = false },
-                    colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
+            confirmButton = {
+                Row(Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        enabled = !isDeleting,
+                        onClick = {
+                            isDeleting = true
+                            scope.launch {
+                                val result = repository.deleteMedia(uri)
+                                isDeleting = false
+                                showDeleteDialog = false
+                                if (result.isSuccess) {
+                                    onBackClick()
+                                } else {
+                                    snackbarHostState.showSnackbar("не удалось удалить файл")
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
+                    ) {
+                        Text(
+                            text = if (isDeleting) "удаление..." else "удалить",
+                            color = MaterialTheme.colorScheme.background,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                    Button(
+                        enabled = !isDeleting,
+                        onClick = { showDeleteDialog = false },
+                        colors = ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary)
 
-                ) {
-                    Text(
-                        text = "отмена",
-                        color = MaterialTheme.colorScheme.background,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    ) {
+                        Text(
+                            text = "отмена",
+                            color = MaterialTheme.colorScheme.background,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
                 }
             }
         )
@@ -264,14 +280,22 @@ private fun VideoPlayer(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val exoPlayer = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(ExoMediaItem.fromUri(uri))
             prepare()
         }
     }
-    DisposableEffect(uri) {
+    DisposableEffect(uri, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                exoPlayer.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             exoPlayer.release()
         }
     }

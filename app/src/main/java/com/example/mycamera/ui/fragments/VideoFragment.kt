@@ -50,6 +50,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -115,7 +117,17 @@ fun VideoFragment(
         }
     }
     DisposableEffect(Unit) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                if (cameraController.isRecording.value) {
+                    uiState = VideoUiState.SAVING
+                    cameraController.stopRecording()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             cameraController.stopRecordingAndRelease()
         }
     }
@@ -173,16 +185,23 @@ fun VideoFragment(
                         onToggleRecord = {
                             when (uiState) {
                                 VideoUiState.READY -> {
-                                    uiState = VideoUiState.RECORDING
-                                    seconds = 0
-                                    cameraController.startRecording(withAudio = audioPermission.granted) { event ->
+                                    val started = cameraController.startRecording(
+                                        withAudio = audioPermission.granted
+                                    ) { event ->
                                         when (event) {
+                                            is VideoRecordEvent.Start -> {
+                                                uiState = VideoUiState.RECORDING
+                                                seconds = 0
+                                            }
                                             is VideoRecordEvent.Finalize -> {
                                                 uiState = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE)
                                                     VideoUiState.READY else VideoUiState.ERROR
                                             }
                                             else -> Unit
                                         }
+                                    }
+                                    if (!started) {
+                                        uiState = VideoUiState.ERROR
                                     }
                                 }
                                 VideoUiState.RECORDING -> {
@@ -193,7 +212,13 @@ fun VideoFragment(
                             }
                         },
                         onSwitchCamera = {
-                            previewView?.let { cameraController.switchCamera(it) }
+                            if (uiState == VideoUiState.RECORDING) {
+                                cameraController.switchCameraInVideo()
+                            } else {
+                                previewView?.let { view ->
+                                    cameraController.switchCamera(view)
+                                }
+                            }
                         }
                     )
                 }
@@ -242,16 +267,23 @@ fun VideoFragment(
                         onToggleRecord = {
                             when (uiState) {
                                 VideoUiState.READY -> {
-                                    uiState = VideoUiState.RECORDING
-                                    seconds = 0
-                                    cameraController.startRecording(withAudio = audioPermission.granted) { event ->
+                                    val started = cameraController.startRecording(
+                                        withAudio = audioPermission.granted
+                                    ) { event ->
                                         when (event) {
+                                            is VideoRecordEvent.Start -> {
+                                                uiState = VideoUiState.RECORDING
+                                                seconds = 0
+                                            }
                                             is VideoRecordEvent.Finalize -> {
                                                 uiState = if (event.error == VideoRecordEvent.Finalize.ERROR_NONE)
                                                     VideoUiState.READY else VideoUiState.ERROR
                                             }
                                             else -> Unit
                                         }
+                                    }
+                                    if (!started) {
+                                        uiState = VideoUiState.ERROR
                                     }
                                 }
                                 VideoUiState.RECORDING -> {
@@ -262,7 +294,13 @@ fun VideoFragment(
                             }
                         },
                         onSwitchCamera = {
-                            previewView?.let { cameraController.switchCamera(it) }
+                            if (uiState == VideoUiState.RECORDING) {
+                                cameraController.switchCameraInVideo()
+                            } else {
+                                previewView?.let { view ->
+                                    cameraController.switchCamera(view)
+                                }
+                            }
                         },
                         horizontal = true
                     )
@@ -354,11 +392,20 @@ private fun VideoPreviewBox(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "нет доступа к камере",
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyLarge
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "нет доступа к камере",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "разрешить доступ можно в настройках",
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
         if (uiState == VideoUiState.PREPARING && hasCameraPermission) {
@@ -449,9 +496,10 @@ private fun VideoControls(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.camera_side),
+                imageVector = ImageVector.vectorResource(R.drawable.gallery),
                 contentDescription = "галерея",
-                tint = MaterialTheme.colorScheme.background
+                tint = MaterialTheme.colorScheme.background,
+                modifier = Modifier.size(28.dp)
             )
         }
         Box(
@@ -487,7 +535,7 @@ private fun VideoControls(
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
                 .clickable(
-                    enabled = uiState == VideoUiState.READY,
+                    enabled = uiState == VideoUiState.READY || uiState == VideoUiState.RECORDING,
                     onClick = onSwitchCamera
                 ),
             contentAlignment = Alignment.Center
@@ -509,7 +557,7 @@ private fun VideoControls(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
                     .clickable(
-                        enabled = uiState == VideoUiState.READY,
+                        enabled = uiState == VideoUiState.READY || uiState == VideoUiState.RECORDING,
                         onClick = onSwitchCamera
                     ),
                 contentAlignment = Alignment.Center
@@ -556,9 +604,10 @@ private fun VideoControls(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.camera_side),
+                    imageVector = ImageVector.vectorResource(R.drawable.gallery),
                     contentDescription = "галерея",
-                    tint = MaterialTheme.colorScheme.background
+                    tint = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.size(28.dp)
                 )
             }
         }
